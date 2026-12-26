@@ -1,6 +1,7 @@
-import { parseScore, totals, leaders, targetReached, knownNames, nameKey, winCounts, count, roundLimit, roundsDone, limitReached, sortKinds } from "./logic.js";
+import { parseScore, totals, leaders, targetReached, knownNames, nameKey, winCounts, count, roundLimit, roundsDone, limitReached, sortKinds, started, roundCount, nextPlayer } from "./logic.js";
 import { load, save, KEY, loadKinds, saveKinds, KINDS_KEY } from "./store.js";
 import { BUILTIN, mergeKinds } from "./kinds.js";
+import { CATEGORIES, UPPER, BONUS_AT, emptyCells, upperSum, bonus, filled } from "./yatzy.js";
 
 const app = document.getElementById("app");
 const dlg = document.getElementById("dlg");
@@ -40,7 +41,7 @@ const date = ms => { const d = new Date(ms); return `${d.getDate()}. ${MONTHS[d.
 const list = names => names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " og " + names.at(-1);
 const leaderNames = g => leaders(g).map(i => g.players[i]);
 const num = n => String(n).replace("-", "−");
-const rounds = g => count(g.rounds.length, "umferð", "umferðir");
+const rounds = g => count(roundCount(g), "umferð", "umferðir");
 const kinds = () => mergeKinds(own);
 const kindOf = id => kinds().find(k => k.id === id);
 const gameName = g => (g.kind && kindOf(g.kind)?.name) || g.name || "Spil";
@@ -190,6 +191,7 @@ function newGame(k) {
     // Leikurinn geymir eigið afrit af reglunum, svo síðari breytingar á spilinu hafi ekki áhrif
     const g = { id: newId(), kind: k?.id ?? null, name: k?.name ?? null, players: d.players, win: r.win,
       target: r.target, maxRounds: roundLimit(r, d.players.length), rounds: [], startedAt: Date.now(), endedAt: null };
+    if (k?.sheet) Object.assign(g, { sheet: k.sheet, cells: d.players.map(emptyCells) });
     games.push(g); draft = null;
     history.replaceState(null, "", "#/spil/" + g.id);
     commit();
@@ -199,7 +201,7 @@ function newGame(k) {
   return [
     h("div", { class: "top" }, back("#/nytt"), h("h1", {}, k?.name ?? "Annað spil")),
     k && h("div", { class: "panel" }, h("b", {}, kindRule(k)), splitText, k.notes && h("p", { class: "muted" }, k.notes),
-      h("a", { class: "btn", href: "#/tegund/" + k.id }, "Breyta reglum")),
+      !k.sheet && h("a", { class: "btn", href: "#/tegund/" + k.id }, "Breyta reglum")),
     h("form", { onsubmit: start, oninput: () => (err.textContent = ""), novalidate: true, style: "display:contents" },
       h("fieldset", {}, h("legend", {}, "Leikmenn"), chips, h("div", { class: "add" }, nameInput, h("button", { type: "button", onclick: add }, "Bæta við")), order),
       once?.el,
@@ -219,23 +221,60 @@ function board(g) {
       h("h1", {}, gameName(g)),
       h("button", { type: "button", class: "danger", onclick: () => confirmBox("Eyða þessu spili?", "Stigin hverfa og ekki er hægt að ná í þau aftur.", "Eyða spili", () => {
         games = games.filter(x => x.id !== g.id); history.replaceState(null, "", "#/"); commit(); }) }, "Eyða")),
-    h("div", {}, h("b", {}, ended ? `Lokið, ${rounds(g)}` : roundsDone(g) ? `${rounds(g)} af ${g.maxRounds}` : `Umferð ${g.rounds.length + 1}` + (g.maxRounds != null ? ` af ${g.maxRounds}` : "")),
+    h("div", {}, h("b", {}, ended ? `Lokið, ${rounds(g)}` : roundsDone(g) ? `${rounds(g)} af ${g.maxRounds}` : `Umferð ${roundCount(g) + 1}` + (g.maxRounds != null ? ` af ${g.maxRounds}` : "") + (g.sheet ? `. Næst: ${g.players[nextPlayer(g)]}` : "")),
       h("p", { class: "muted" }, `${date(g.startedAt)}. ${rule(g)}.`)),
     ended ? h("div", { class: "note" }, h("b", {}, winners))
-      : limitReached(g) && h("div", { class: "note" }, h("b", {}, `${targetReached(g) ? `${g.target} stigum náð` : "Síðustu umferð lokið"}. ${winners}`), h("button", { type: "button", onclick: finish }, "Ljúka spili")),
-    h("div", { class: "sheet", tabindex: 0, role: "region", "aria-label": "Stigatafla" }, h("table", {},
+      : limitReached(g) && h("div", { class: "note" }, h("b", {}, `${targetReached(g) ? `${g.target} stigum náð` : g.sheet ? "Allir reitir fylltir" : "Síðustu umferð lokið"}. ${winners}`), h("button", { type: "button", onclick: finish }, "Ljúka spili")),
+    g.sheet ? yatzySheet(g, lead, sum) : h("div", { class: "sheet", tabindex: 0, role: "region", "aria-label": "Stigatafla" }, h("table", {},
       h("thead", {}, h("tr", {}, h("th", { scope: "col", "aria-label": "Umferð" }, "Nr."), g.players.map((p, i) => h("th", { scope: "col", class: cls(i) }, p, lead.includes(i) && " ★")))),
       h("tbody", {}, g.rounds.map((r, n) => h("tr", ended ? {} : { "data-edit": n, onclick: () => roundBox(g, n) },
         h("th", { scope: "row" }, ended ? n + 1 : h("button", { type: "button", "aria-label": `Breyta umferð ${n + 1}` }, n + 1)),
         r.map(v => h("td", {}, num(v)))))),
       h("tfoot", {}, h("tr", {}, h("th", { scope: "row" }, "Alls"), sum.map((v, i) => h("td", { class: cls(i) }, num(v))))))),
     kindOf(g.kind)?.notes && h("details", { class: "panel" }, h("summary", {}, "Reglur"), h("p", {}, kindOf(g.kind).notes)),
-    !ended && h("p", { class: "muted" }, g.rounds.length ? "Smelltu á umferð til að leiðrétta hana." : "Engin umferð skráð enn."),
-    h("div", { class: "bottom row" }, ended
+    !ended && h("p", { class: "muted" }, g.sheet ? "Smelltu á reit til að skrá eða leiðrétta." : g.rounds.length ? "Smelltu á umferð til að leiðrétta hana." : "Engin umferð skráð enn."),
+    h("div", { class: "bottom row" + (g.sheet ? " still" : "") }, ended
       ? h("button", { type: "button", onclick: () => { g.endedAt = null; commit(); } }, "Opna aftur til að breyta")
-      : [g.rounds.length > 0 && !limitReached(g) && h("button", { type: "button", style: "min-height:56px", onclick: () => confirmBox("Ljúka spilinu?", winners + ".", "Ljúka spili", finish) }, "Ljúka"),
-         h("button", { type: "button", class: "main", style: "flex:2", onclick: () => roundBox(g, null) }, "Ný umferð")]),
+      : [started(g) && !limitReached(g) && h("button", { type: "button", style: "min-height:56px", onclick: () => confirmBox("Ljúka spilinu?", winners + ".", "Ljúka spili", finish) }, "Ljúka"),
+         !g.sheet && h("button", { type: "button", class: "main", style: "flex:2", onclick: () => roundBox(g, null) }, "Ný umferð")]),
   ];
+}
+
+// ---- Yatzy-blað ----
+function yatzySheet(g, lead, sum) {
+  const cls = i => (lead.includes(i) ? "lead" : null);
+  const row = (c, n) => h("tr", {}, h("th", { scope: "row" }, c.name), g.cells.map((cells, i) => {
+    const v = cells[n], text = v === null ? "" : v === 0 ? "–" : v;
+    return h("td", {}, g.endedAt ? text : h("button", { type: "button", id: `c${i}-${n}`,
+      "aria-label": `${g.players[i]}, ${c.name}: ${v === null ? "autt" : v === 0 ? "strikað út" : v}`, onclick: () => cellBox(g, i, n) }, text));
+  }));
+  // Bónus: 50 ef náð, strik ef hann næst ekki, annars hve mörg stig vantar
+  const bonusText = c => bonus(c) || (filled(c.slice(0, UPPER)) === UPPER ? "–" : h("small", {}, `vantar ${BONUS_AT - upperSum(c)}`));
+  return h("div", { class: "sheet yatzy", tabindex: 0, role: "region", "aria-label": "Yatzy-blað" }, h("table", {},
+    h("thead", {}, h("tr", {}, h("th", { scope: "col", "aria-label": "Reitur" }), g.players.map((p, i) => h("th", { scope: "col", class: cls(i) }, p, lead.includes(i) && " ★")))),
+    h("tbody", {}, CATEGORIES.slice(0, UPPER).map(row),
+      h("tr", { class: "sub" }, h("th", { scope: "row" }, "Efri hluti"), g.cells.map(c => h("td", {}, upperSum(c)))),
+      h("tr", { class: "sub" }, h("th", { scope: "row" }, "Bónus"), g.cells.map(c => h("td", {}, bonusText(c)))),
+      CATEGORIES.slice(UPPER).map((c, n) => row(c, n + UPPER))),
+    h("tfoot", {}, h("tr", {}, h("th", { scope: "row" }, "Alls"), sum.map((v, i) => h("td", { class: cls(i) }, v))))));
+}
+
+/** Skráir reit n hjá leikmanni i. */
+function cellBox(g, i, n) {
+  const c = CATEGORIES[n], now = g.cells[i][n];
+  const set = v => {
+    const { scrollTop, scrollLeft } = app.querySelector(".sheet");
+    g.cells[i][n] = v;
+    dlg.close(); commit();
+    // Taflan er teiknuð upp á nýtt; halda staðnum á blaðinu
+    document.getElementById(`c${i}-${n}`)?.focus({ preventScroll: true });
+    Object.assign(app.querySelector(".sheet"), { scrollTop, scrollLeft });
+  };
+  const pick = (v, text = v) => h("button", { type: "button", "aria-pressed": String(now === v), onclick: () => set(v) }, text);
+  show(h("div", { class: "stack" }, h("h2", {}, `${g.players[i]}: ${c.name}`),
+    h("div", { class: "picks" }, c.values.map(v => pick(v))),
+    pick(0, "Strika út (0)"),
+    h("div", { class: "row" }, cancel(), now !== null && h("button", { type: "button", onclick: () => set(null) }, "Tæma reit"))));
 }
 
 // ---- Gluggar ----
@@ -287,7 +326,7 @@ function render() {
   const k = kindOf(id);
   if (page !== "nytt" && page !== "tegund") draft = null;
   const view = page === "nytt" ? (k || id === "annad" ? newGame(k) : kindList())
-    : page === "tegund" ? (k || id === "ny" ? editKind(k) : kindList())
+    : page === "tegund" ? ((k && !k.sheet) || id === "ny" ? editKind(k) : kindList())
     : g ? board(g) : home();
   app.replaceChildren(...view.filter(Boolean));
 }

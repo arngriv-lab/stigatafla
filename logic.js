@@ -1,4 +1,5 @@
 // Reglur um stig. Engin tengsl við skjá eða geymslu.
+import { sheetTotal, filled } from "./yatzy.js";
 
 /** Heil tala úr texta; auður reitur er 0, ógildur texti er null. */
 export function parseScore(text) {
@@ -7,11 +8,17 @@ export function parseScore(text) {
   return /^-?\d{1,7}$/.test(t) ? Number(t) || 0 : null;
 }
 
-export const totals = g => g.players.map((_, i) => g.rounds.reduce((sum, r) => sum + r[i], 0));
+export const totals = g => g.sheet ? g.cells.map(sheetTotal) : g.players.map((_, i) => g.rounds.reduce((sum, r) => sum + r[i], 0));
 
-/** Sæti (index) allra sem eru efstir; tómt ef engin umferð er skráð. */
+export const started = g => (g.sheet ? g.cells.some(c => filled(c) > 0) : g.rounds.length > 0);
+/** Umferðir sem allir hafa lokið. */
+export const roundCount = g => (g.sheet ? Math.min(...g.cells.map(filled)) : g.rounds.length);
+/** Sá sem hefur fyllt fæsta reiti á blaði, eða -1 ef allt er fyllt. */
+export const nextPlayer = g => (roundsDone(g) ? -1 : g.cells.findIndex(c => filled(c) === roundCount(g)));
+
+/** Sæti (index) allra sem eru efstir; tómt ef ekkert er skráð. */
 export function leaders(g) {
-  if (!g.rounds.length) return [];
+  if (!started(g)) return [];
   const t = totals(g);
   const best = g.win === "low" ? Math.min(...t) : Math.max(...t);
   return t.flatMap((v, i) => (v === best ? [i] : []));
@@ -51,7 +58,7 @@ export const count = (n, one, many) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 
 export const roundLimit = (kind, players) =>
   kind.rounds == null ? null : kind.split ? Math.max(1, Math.floor(kind.rounds / players)) : kind.rounds;
 
-export const roundsDone = g => g.maxRounds != null && g.rounds.length >= g.maxRounds;
+export const roundsDone = g => g.maxRounds != null && roundCount(g) >= g.maxRounds;
 export const limitReached = g => targetReached(g) || roundsDone(g);
 
 /** Síðast spiluðu tegundir fremst, svo stafrófsröð. */

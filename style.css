@@ -85,3 +85,18 @@ details.panel>summary{cursor:pointer;font-weight:650}
 details.panel>p{margin-top:8px}
 .row.seg label{text-align:center;line-height:1.2}
 .bottom.still{position:static}
+.yatzy{max-height:70dvh}
+.yatzy th,.yatzy td{height:46px}
+.yatzy tr>:first-child{width:104px;min-width:104px;padding:0 6px 0 12px;text-align:left;font-size:15px}
+.yatzy tbody td{padding:0}
+.yatzy tbody button{width:100%;min-height:45px;border-radius:0;text-decoration:none;color:var(--ink);font-size:18px}
+.yatzy .sub>*{background:var(--bg);font-weight:700}
+.yatzy .sub>:first-child{background:var(--bg)}
+.yatzy small{font-weight:500;color:var(--muted);white-space:nowrap}
+.yatzy tfoot th,.yatzy tfoot td{height:60px}
+.picks{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.picks button{padding:0;font-size:20px;min-height:52px}
+dialog [aria-pressed=true]{background:var(--mark);color:var(--mark-ink)}
+.sheet{isolation:isolate}
+.bottom{z-index:5}
+.yatzy tbody button{display:flex}

@@ -1,4 +1,5 @@
 // Spilin sem fylgja appinu. target = stig sem ljúka spili, rounds = fjöldi umferða,
+// sheet = sérstakt stigablað með föstum reglum, sem ekki er hægt að breyta,
 // split = umferðafjöldanum er deilt með fjölda leikmanna.
 const kind = (id, name, win, limit, notes) => ({ id, name, win, target: null, rounds: null, split: false, ...limit, notes });
 
@@ -14,7 +15,7 @@ export const BUILTIN = [
   kind("skyjo", "Skyjo", "low", { target: 100 }, "Stigin eru summa spilanna fyrir framan þig. Sá sem lokar fær tvöföld stig ef hann er ekki einn lægstur."),
   kind("uno", "Uno", "high", { target: 500 }, "Sá sem klárar fær stig fyrir spil hinna: tölugildi, aðgerðaspil 20, villt spil 50."),
   kind("wizard", "Wizard", "high", { rounds: 60, split: true }, "Rétt spá: 20 stig og 10 fyrir hvern slag. Röng spá: mínus 10 fyrir hvern slag sem munar."),
-  kind("yatzy", "Yatzy", "high", { rounds: 15 }, "Einn reitur á blaðinu í hverri umferð. Bónus er 50 stig ef efri hlutinn nær 63; bættu honum við síðustu umferðina. Yatzy gefur 50."),
+  kind("yatzy", "Yatzy", "high", { rounds: 15, sheet: "yatzy" }, "Fimm teningar og allt að þrjú köst í hverri umferð. Hver fyllir einn reit í umferð eða strikar hann út. Nái efri hlutinn 63 stigum bætast 50 við sjálfkrafa."),
   kind("felagsvist", "Félagsvist", "high", { rounds: 24 }, "Eitt stig fyrir hvern slag, en í nóló fyrir hvern slag sem mótherjarnir taka. Röðin er hjarta, spaði, grand, tígull, lauf og nóló, svo endurtekin. Stundum eru aðeins spiluð 18 eða 12 spil."),
   kind("hi-lo", "Hi-lo", "low", { target: 100 }, "Spil með tölum frá −1 upp í 11. Stigin eru summa spilanna sem þú átt eftir þegar umferð lýkur."),
   kind("tiuthusund", "Tíuþúsund", "high", { target: 10000 }, "Sex teningar. Stakur ás 100, stök fimma 50, þrír ásar 1000, þrír eins annars 100 sinnum talan. Þegar einhver nær 10.000 fá hinir eitt kast enn. Komið ykkur saman um lágmark til að komast inn."),
@@ -23,6 +24,6 @@ export const BUILTIN = [
 /** Spilin sem fylgja, með breytingum notanda, og hans eigin spil. */
 export function mergeKinds(own) {
   const byId = new Map(BUILTIN.map(k => [k.id, k]));
-  for (const k of own) byId.set(k.id, k);
+  for (const k of own) if (!byId.get(k.id)?.sheet) byId.set(k.id, k);
   return [...byId.values()];
 }
