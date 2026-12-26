@@ -1,7 +1,7 @@
 // Lætur appið opnast án nets. Hver útgáfa er sótt í heilu lagi og afgreidd úr einu afriti,
 // svo skrár úr ólíkum útgáfum blandist aldrei. HÆKKA ÞARF VERSION við hverja breytingu á appinu.
 // Forskeytið skiptir máli: önnur öpp á sama léni geta átt sín eigin afrit.
-const VERSION = "v2";
+const VERSION = "v3";
 const PREFIX = "stigatafla-";
 const CACHE = PREFIX + VERSION;
 const SHELL = ["./", "style.css", "app.js", "logic.js", "store.js", "kinds.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];

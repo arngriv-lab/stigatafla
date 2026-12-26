@@ -14,4 +14,4 @@
 
 **Afrit án nets:** appið er nú afgreitt úr einu heilu afriti hverrar útgáfu, svo skrár úr ólíkum útgáfum blandist ekki. Hækka þarf útgáfunúmerið í `sw.js` við hverja breytingu.
 
-**Heimildir:** pagat.com (Hjörtu, Kanasta, Gin rommí), spilareglur.is (Kani, Manni, Rommí), Mattel (Uno), officialgamerules.org (Five Crowns, Wizard), gamerules.com (Skyjo), Amigo (6 nimmt!). Lesið í gegnum leitarniðurstöður.
+**Heimildir:** pagat.com (Hjörtu, Kanasta, Gin rommí), spilareglur.is (Kani, Manni, Rommí, Félagsvist), wikipedia.org (Yatzy, Tíuþúsund), Schmidt Spiele (Hi-lo), Mattel (Uno), officialgamerules.org (Five Crowns, Wizard), gamerules.com (Skyjo), Amigo (6 nimmt!). Lesið í gegnum leitarniðurstöður.

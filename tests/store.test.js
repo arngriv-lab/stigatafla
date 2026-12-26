@@ -40,3 +40,8 @@ test("own versions replace built-in kinds with the same id", () => {
   const all = mergeKinds([uno, mine]);
   assert.equal(all.length, BUILTIN.length + 1); assert.equal(all.find(k => k.id === "uno").target, 300);
 });
+test("Yatzy, félagsvist, Hi-lo and tíuþúsund come with their limits", () => {
+  const r = id => { const k = BUILTIN.find(k => k.id === id); return k && [k.win, k.target, k.rounds]; };
+  assert.deepEqual(["yatzy", "felagsvist", "hi-lo", "tiuthusund"].map(r),
+    [["high", null, 15], ["high", null, 24], ["low", 100, null], ["high", 10000, null]]);
+});
