@@ -20,5 +20,5 @@ Samstilling milli síma, innskráning, sérreglur einstakra spila.
 - Hreint HTML/CSS/JS, engin utanaðkomandi söfn og ekkert byggingarskref.
 - Þegar marki er náð er boðið að ljúka spilinu; því lýkur ekki sjálfkrafa, svo hægt sé að leiðrétta innslátt.
 - Markið á við samtölu hvers sem er, líka þegar lægsta skor vinnur.
-- Jafntefli: allir efstu fá sigur skráðan. Auður reitur telst 0.
+- Jafntefli: allir efstu fá sigur skráðan. Auður reitur telst 0, og umferð má vera 0 hjá öllum.
 - Nöfn eru lesin úr vistuðum spilum; sé eina spili nafns eytt hverfur nafnið.

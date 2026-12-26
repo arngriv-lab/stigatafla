@@ -174,7 +174,6 @@ function roundBox(g, n) {
     inputs.forEach((el, i) => el.setAttribute("aria-invalid", String(scores[i] === null)));
     const bad = scores.indexOf(null);
     if (bad >= 0) { err.textContent = "Stig þurfa að vera heilar tölur."; return inputs[bad].focus(); }
-    if (n == null && inputs.every(el => !el.value.trim())) { err.textContent = "Skráðu stig hjá að minnsta kosti einum."; return inputs[0].focus(); }
     if (n == null) g.rounds.push(scores); else g.rounds[n] = scores;
     dlg.close(); commit();
     if (n == null) { const s = app.querySelector(".sheet"); s.scrollTop = s.scrollHeight; }
