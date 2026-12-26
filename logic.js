@@ -1,0 +1,48 @@
+// Reglur um stig. Engin tengsl við skjá eða geymslu.
+
+/** Heil tala úr texta; auður reitur er 0, ógildur texti er null. */
+export function parseScore(text) {
+  const t = text.trim().replace(/[−–]/g, "-");
+  if (t === "") return 0;
+  return /^-?\d{1,7}$/.test(t) ? Number(t) || 0 : null;
+}
+
+export const totals = g => g.players.map((_, i) => g.rounds.reduce((sum, r) => sum + r[i], 0));
+
+/** Sæti (index) allra sem eru efstir; tómt ef engin umferð er skráð. */
+export function leaders(g) {
+  if (!g.rounds.length) return [];
+  const t = totals(g);
+  const best = g.win === "low" ? Math.min(...t) : Math.max(...t);
+  return t.flatMap((v, i) => (v === best ? [i] : []));
+}
+
+export const targetReached = g => g.target != null && totals(g).some(t => t >= g.target);
+
+export const nameKey = name => name.trim().toLocaleLowerCase("is");
+const newestFirst = games => [...games].sort((a, b) => b.startedAt - a.startedAt);
+
+/** Hvert nafn einu sinni, nýjasti ritháttur, í stafrófsröð. */
+export function knownNames(games) {
+  const seen = new Map();
+  for (const g of newestFirst(games)) for (const p of g.players) if (!seen.has(nameKey(p))) seen.set(nameKey(p), p);
+  return [...seen.values()].sort((a, b) => a.localeCompare(b, "is"));
+}
+
+/** Sigrar í spilum sem er lokið; jafntefli telst sigur hjá öllum efstu. */
+export function winCounts(games) {
+  const by = new Map();
+  for (const g of newestFirst(games).filter(g => g.endedAt)) {
+    const top = leaders(g);
+    g.players.forEach((name, i) => {
+      const k = nameKey(name);
+      if (!by.has(k)) by.set(k, { name, wins: 0, played: 0 });
+      by.get(k).played++;
+      if (top.includes(i)) by.get(k).wins++;
+    });
+  }
+  return [...by.values()].sort((a, b) => b.wins - a.wins || a.name.localeCompare(b.name, "is"));
+}
+
+/** Íslensk tölubeyging: 1, 21, 31 … taka eintölu en 11 ekki. */
+export const count = (n, one, many) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? one : many}`;
