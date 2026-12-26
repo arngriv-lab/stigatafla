@@ -100,3 +100,5 @@ dialog [aria-pressed=true]{background:var(--mark);color:var(--mark-ink)}
 .sheet{isolation:isolate}
 .bottom{z-index:5}
 .yatzy tbody button{display:flex}
+.panel h2{margin:0}
+button:disabled{opacity:.45;cursor:default}

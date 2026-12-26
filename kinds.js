@@ -9,7 +9,7 @@ export const BUILTIN = [
   kind("hjortu", "Hjörtu", "low", { target: 100 }, "Hvert hjarta er 1 stig og spaðadrottning 13. Sá sem tekur öll 26 stigin fær 0 en hinir 26 hver."),
   kind("kanasta", "Kanasta", "high", { target: 5000 }, "Hrein kanasta 500, blönduð 300, rauður þristur 100, að loka 100. Spil á hendi dragast frá."),
   kind("kani", "Kani", "high", { target: 100 }, "Eitt stig fyrir hvern slag, 50 fyrir Kana (alla 13). Standist sögnin ekki fá andstæðingarnir stigin. Spilað upp í þá tölu sem þið ákveðið, til dæmis 100."),
-  kind("manni", "Manni", "high", { target: 10 }, "Þrír leikmenn með 12 spil hver. Eitt stig fyrir hvern slag umfram fjóra."),
+  kind("manni", "Manni", "high", { target: 10 }, "Þrír leikmenn með 12 spil hver. Eitt stig fyrir hvern slag umfram fjóra. Sumir draga líka frá stig fyrir hvern slag undir fjórum. Í nóló snýst þetta við."),
   kind("rommi", "Rommí", "high", { target: 500 }, "Sá sem lokar fær stig fyrir spilin sem hinir eiga eftir: ás 1, mannspil 10, önnur tölugildi. Tvöfalt ef öll höndin er lögð út í einu. Spilað upp í þá tölu sem þið ákveðið, til dæmis 500."),
   kind("6-nimmt", "6 nimmt!", "low", { target: 66 }, "Stigin eru nautshausarnir á spilunum sem þú tekur."),
   kind("skyjo", "Skyjo", "low", { target: 100 }, "Stigin eru summa spilanna fyrir framan þig. Sá sem lokar fær tvöföld stig ef hann er ekki einn lægstur."),

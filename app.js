@@ -2,6 +2,8 @@ import { parseScore, totals, leaders, targetReached, knownNames, nameKey, winCou
 import { load, save, KEY, loadKinds, saveKinds, KINDS_KEY } from "./store.js";
 import { BUILTIN, mergeKinds } from "./kinds.js";
 import { CATEGORIES, UPPER, BONUS_AT, emptyCells, upperSum, bonus, filled } from "./yatzy.js";
+import { xlsx } from "./xlsx.js";
+import { statSheets, makeBackup, readBackup, merge } from "./export.js";
 
 const app = document.getElementById("app");
 const dlg = document.getElementById("dlg");
@@ -63,7 +65,7 @@ function home() {
     h("div", {}, h("b", {}, gameName(g)), h("div", {}, list(g.players)), h("div", { class: "muted" }, `${date(g.startedAt)}, ${rounds(g)}`)),
     g.endedAt && h("mark", {}, leaderNames(g).join(", "))));
   return [
-    h("h1", {}, "Stigatafla"),
+    h("div", { class: "top" }, h("h1", {}, "Stigatafla"), h("a", { class: "btn", href: "#/gogn" }, "Gögn")),
     !games.length && h("p", { class: "muted" }, "Veldu spil og leikmenn og skráðu stigin eftir hverja umferð."),
     open.length > 0 && h("section", {}, h("h2", {}, "Í gangi"), h("ul", { class: "list" }, open.map(item))),
     wins.length > 0 && h("section", {}, h("h2", {}, "Sigrar"),
@@ -74,6 +76,57 @@ function home() {
         h("span", { class: "num" }, h("b", {}, count(w.wins, "sigur", "sigrar")), h("span", { class: "muted" }, ` í ${count(w.played, "spili", "spilum")}`)))))),
     done.length > 0 && h("section", {}, h("h2", {}, "Fyrri spil"), h("ul", { class: "list" }, done.map(item))),
     h("div", { class: "bottom" }, h("a", { class: "btn main", href: "#/nytt" }, "Nýtt spil")),
+  ];
+}
+
+// ---- Gögn: Excel og öryggisafrit ----
+const BACKUP_KEY = "stigatafla-afritad"; // hvenær afrit var síðast búið til
+const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+
+/** Sími: deilingarglugginn (vista í Skrár, senda í pósti). Annars niðurhal. Skilar false ef hætt var við. */
+async function deliver(data, name, type) {
+  const file = new File([data], name, { type });
+  if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return true; }
+    catch (e) { if (e.name === "AbortError") return false; /* annars niðurhal */ }
+  }
+  const url = URL.createObjectURL(file), a = h("a", { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return true;
+}
+function dataPage() {
+  let last = null;
+  try { last = Number(localStorage.getItem(BACKUP_KEY)) || null; } catch { /* geymsla lokuð */ }
+  const none = !games.length;
+  const excel = () => deliver(xlsx(statSheets(games, gameName)), `stigatafla-${stamp()}.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  const backup = async () => {
+    if (!await deliver(makeBackup(games, own), `stigatafla-afrit-${stamp()}.json`, "application/json")) return;
+    try { localStorage.setItem(BACKUP_KEY, Date.now()); } catch { /* aðeins til upplýsingar */ }
+    if (location.hash === "#/gogn") render();
+  };
+  const file = h("input", { type: "file", accept: ".json,application/json", hidden: true, id: "restore", onchange: async () => {
+    const f = file.files[0];
+    if (!f) return;
+    const b = readBackup(await f.text().catch(() => ""));
+    file.value = "";
+    if (!b) return toast("Þetta er ekki öryggisafrit úr Stigatöflu");
+    const g = merge(games, b.games), k = merge(own, b.kinds);
+    const newGames = g.length - games.length, newKinds = k.length - own.length;
+    const bad = b.dropped ? ` ${count(b.dropped, "færsla", "færslur")} í skránni ólæsileg og sleppt.` : "";
+    if (!newGames && !newKinds) return toast("Ekkert nýtt í afritinu." + bad);
+    confirmBox("Lesa inn afrit?", `Bætt við: ${count(newGames, "spil", "spil")}` + (newKinds ? ` og ${count(newKinds, "eigin regla", "eigin reglur")}` : "") + `. Það sem er í símanum helst óbreytt.${bad}`, "Lesa inn", () => {
+      games = merge(games, b.games); own = merge(own, b.kinds); commit(); });
+  } });
+  return [
+    h("div", { class: "top" }, back("#/"), h("h1", {}, "Gögn")),
+    h("section", { class: "panel" }, h("h2", {}, "Tölfræði í Excel"), h("p", {}, "Sigrar, öll spil og hver umferð, á þremur blöðum."),
+      h("button", { type: "button", class: "main", disabled: none, onclick: excel }, "Sækja Excel-skrá")),
+    h("section", { class: "panel" }, h("h2", {}, "Öryggisafrit"),
+      h("p", {}, "Stigin eru aðeins geymd í þessum síma. Geymdu afritið annars staðar, til dæmis í tölvupósti eða skýi."),
+      h("p", { class: "muted" }, last ? `Síðast búið til ${date(last)}.` : "Ekkert afrit hefur verið búið til."),
+      h("button", { type: "button", class: "main", disabled: none && !own.length, onclick: backup }, "Búa til öryggisafrit"),
+      h("button", { type: "button", onclick: () => file.click() }, "Lesa inn afrit"), file),
   ];
 }
 
@@ -327,7 +380,7 @@ function render() {
   if (page !== "nytt" && page !== "tegund") draft = null;
   const view = page === "nytt" ? (k || id === "annad" ? newGame(k) : kindList())
     : page === "tegund" ? ((k && !k.sheet) || id === "ny" ? editKind(k) : kindList())
-    : g ? board(g) : home();
+    : page === "gogn" ? dataPage() : g ? board(g) : home();
   app.replaceChildren(...view.filter(Boolean));
 }
 addEventListener("hashchange", () => { if (dlg.open) dlg.close(); render(); scrollTo(0, 0); });
