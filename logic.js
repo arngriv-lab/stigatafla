@@ -46,3 +46,17 @@ export function winCounts(games) {
 
 /** Íslensk tölubeyging: 1, 21, 31 … taka eintölu en 11 ekki. */
 export const count = (n, one, many) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? one : many}`;
+
+/** Fjöldi umferða í spili af þessari tegund, eða null ef engin mörk eru. */
+export const roundLimit = (kind, players) =>
+  kind.rounds == null ? null : kind.split ? Math.max(1, Math.floor(kind.rounds / players)) : kind.rounds;
+
+export const roundsDone = g => g.maxRounds != null && g.rounds.length >= g.maxRounds;
+export const limitReached = g => targetReached(g) || roundsDone(g);
+
+/** Síðast spiluðu tegundir fremst, svo stafrófsröð. */
+export function sortKinds(kinds, games) {
+  const last = new Map();
+  for (const g of games) if (g.kind) last.set(g.kind, Math.max(last.get(g.kind) ?? 0, g.startedAt));
+  return [...kinds].sort((a, b) => (last.get(b.id) ?? 0) - (last.get(a.id) ?? 0) || a.name.localeCompare(b.name, "is"));
+}

@@ -1,11 +1,14 @@
-import { parseScore, totals, leaders, targetReached, knownNames, nameKey, winCounts, count } from "./logic.js";
-import { load, save, KEY } from "./store.js";
+import { parseScore, totals, leaders, targetReached, knownNames, nameKey, winCounts, count, roundLimit, roundsDone, limitReached, sortKinds } from "./logic.js";
+import { load, save, KEY, loadKinds, saveKinds, KINDS_KEY } from "./store.js";
+import { BUILTIN, mergeKinds } from "./kinds.js";
 
 const app = document.getElementById("app");
 const dlg = document.getElementById("dlg");
 let games = [];
+let own = []; // tegundir sem notandi bjó til eða breytti
 let draft = null; // hálfútfyllt nýtt spil
-try { games = load(localStorage); } catch { setTimeout(() => toast("Get ekki lesið vistuð spil"), 0); }
+let winFilter = ""; // tegund sem sigrar eru sýndir fyrir
+try { games = load(localStorage); own = loadKinds(localStorage); } catch { setTimeout(() => toast("Get ekki lesið vistuð spil"), 0); }
 
 // ---- Hjálparföll ----
 /** Býr til element. Texti fer alltaf inn sem texti, aldrei sem HTML. */
@@ -28,7 +31,7 @@ function toast(text) {
 }
 function commit() {
   let ok = false;
-  try { ok = save(localStorage, games); } catch { /* geymsla lokuð */ }
+  try { ok = save(localStorage, games) && saveKinds(localStorage, own); } catch { /* geymsla lokuð */ }
   if (!ok) toast("Ekki tókst að vista í símanum");
   render();
 }
@@ -38,20 +41,34 @@ const list = names => names.length < 2 ? names.join("") : names.slice(0, -1).joi
 const leaderNames = g => leaders(g).map(i => g.players[i]);
 const num = n => String(n).replace("-", "−");
 const rounds = g => count(g.rounds.length, "umferð", "umferðir");
-const rule = g => (g.win === "low" ? "Lægsta skor vinnur" : "Hæsta skor vinnur") + (g.target != null ? `, spilað að ${g.target}` : "");
+const kinds = () => mergeKinds(own);
+const kindOf = id => kinds().find(k => k.id === id);
+const gameName = g => (g.kind && kindOf(g.kind)?.name) || g.name || "Spil";
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const winText = x => (x.win === "low" ? "Lægsta skor vinnur" : "Hæsta skor vinnur");
+const rule = g => winText(g) + (g.target != null ? `, spilað að ${g.target}` : "") + (g.maxRounds != null ? `, ${count(g.maxRounds, "umferð", "umferðir")}` : "");
+const kindRule = k => winText(k) + (k.target != null ? `, spilað að ${k.target}` : "") +
+  (k.rounds == null ? "" : k.split ? `, umferðir: ${k.rounds} ÷ fjöldi leikmanna` : `, ${count(k.rounds, "umferð", "umferðir")}`);
+const back = href => h("a", { class: "btn back", href, "aria-label": "Til baka" }, "‹");
 
 // ---- Forsíða ----
 function home() {
   const byNew = [...games].sort((a, b) => (b.endedAt || b.startedAt) - (a.endedAt || a.startedAt));
-  const open = byNew.filter(g => !g.endedAt), done = byNew.filter(g => g.endedAt), wins = winCounts(games);
+  const open = byNew.filter(g => !g.endedAt), done = byNew.filter(g => g.endedAt);
+  const played = new Map(done.filter(g => g.kind).map(g => [g.kind, gameName(g)]));
+  if (!played.has(winFilter)) winFilter = "";
+  const wins = winCounts(winFilter ? games.filter(g => g.kind === winFilter) : games);
   const item = g => h("li", {}, h("a", { href: "#/spil/" + g.id },
-    h("div", {}, h("div", {}, list(g.players)), h("div", { class: "muted" }, `${date(g.startedAt)}, ${rounds(g)}`)),
+    h("div", {}, h("b", {}, gameName(g)), h("div", {}, list(g.players)), h("div", { class: "muted" }, `${date(g.startedAt)}, ${rounds(g)}`)),
     g.endedAt && h("mark", {}, leaderNames(g).join(", "))));
   return [
     h("h1", {}, "Stigatafla"),
-    !games.length && h("p", { class: "muted" }, "Byrjaðu nýtt spil, veldu leikmenn og skráðu stigin eftir hverja umferð."),
+    !games.length && h("p", { class: "muted" }, "Veldu spil og leikmenn og skráðu stigin eftir hverja umferð."),
     open.length > 0 && h("section", {}, h("h2", {}, "Í gangi"), h("ul", { class: "list" }, open.map(item))),
-    wins.length > 0 && h("section", {}, h("h2", {}, "Sigrar"), h("ul", { class: "list" }, wins.map(w =>
+    wins.length > 0 && h("section", {}, h("h2", {}, "Sigrar"),
+      played.size > 0 && h("select", { id: "filter", "aria-label": "Sýna sigra í", style: "margin-bottom:8px", onchange: e => { winFilter = e.target.value; render(); document.getElementById("filter").focus(); } },
+        h("option", { value: "" }, "Öll spil"), [...played].map(([id, name]) => h("option", { value: id, selected: id === winFilter }, name))),
+      h("ul", { class: "list" }, wins.map(w =>
       h("li", { class: "line" }, h("span", {}, w.name),
         h("span", { class: "num" }, h("b", {}, count(w.wins, "sigur", "sigrar")), h("span", { class: "muted" }, ` í ${count(w.played, "spili", "spilum")}`)))))),
     done.length > 0 && h("section", {}, h("h2", {}, "Fyrri spil"), h("ul", { class: "list" }, done.map(item))),
@@ -59,16 +76,89 @@ function home() {
   ];
 }
 
+// ---- Spilalisti ----
+function kindList() {
+  const item = (href, name, text) => h("li", {}, h("a", { href }, h("div", {}, h("b", {}, name), h("div", { class: "muted" }, text))));
+  return [
+    h("div", { class: "top" }, back("#/"), h("h1", {}, "Hvað á að spila?")),
+    h("ul", { class: "list" }, sortKinds(kinds(), games).map(k => item("#/nytt/" + k.id, k.name, kindRule(k))),
+      item("#/nytt/annad", "Annað spil", "Reglur valdar í þetta eina skipti")),
+    h("div", { class: "bottom" }, h("a", { class: "btn main", href: "#/tegund/ny" }, "Bæta við spili")),
+  ];
+}
+
+/** Reitir fyrir hver vinnur og hvenær spili lýkur. read() skilar reglunum eða null ef tala er ógild. */
+function ruleFields(x, err) {
+  let win = x.win, end = x.target != null ? "points" : x.rounds != null ? "rounds" : "none";
+  const radio = (name, value, now, set, text) => h("label", {}, h("input", { type: "radio", name, value, checked: now === value, onchange: () => set(value) }), text);
+  const n = h("input", { id: "limit", inputmode: "numeric", autocomplete: "off", maxlength: 7, value: x.target ?? x.rounds });
+  const lbl = h("label", { class: "lbl", for: "limit", style: "margin-top:12px" });
+  const split = h("input", { type: "checkbox", id: "split", checked: !!x.split });
+  const splitRow = h("label", { class: "check" }, split, "Deila með fjölda leikmanna (t.d. 60 spil ÷ 4 = 15 umferðir)");
+  const box = h("div", {}, lbl, n, splitRow);
+  const paint = () => { box.hidden = end === "none"; splitRow.hidden = end !== "rounds"; lbl.textContent = end === "points" ? "Hversu mörg stig?" : "Hversu margar umferðir?"; };
+  paint();
+  return {
+    el: h("div", { class: "stack" },
+      h("fieldset", {}, h("legend", {}, "Hver vinnur?"), h("div", { class: "row seg" },
+        radio("win", "high", win, v => (win = v), "Hæsta skor"), radio("win", "low", win, v => (win = v), "Lægsta skor"))),
+      h("fieldset", {}, h("legend", {}, "Hvenær lýkur spilinu?"), h("div", { class: "row seg" },
+        [["points", "Ákveðin stig"], ["rounds", "Fjöldi umferða"], ["none", "Engin mörk"]].map(([v, t]) =>
+          radio("end", v, end, w => { end = w; paint(); }, t))), box)),
+    read() {
+      const v = end === "none" ? null : parseScore(n.value);
+      if (end !== "none" && !(v > 0)) { err.textContent = "Sláðu inn heila tölu, stærri en 0."; n.focus(); return null; }
+      return { win, target: end === "points" ? v : null, rounds: end === "rounds" ? v : null, split: end === "rounds" && split.checked };
+    },
+  };
+}
+
+// ---- Búa til eða breyta tegund ----
+function editKind(k) {
+  const err = h("p", { class: "err", role: "alert" });
+  const name = h("input", { id: "kname", autocomplete: "off", maxlength: 40, value: k?.name });
+  const notes = h("textarea", { id: "notes", maxlength: 1000, placeholder: "Til dæmis hvernig stigin eru talin" }, k?.notes ?? "");
+  const rules = ruleFields(k ?? { win: "high", target: null, rounds: null }, err);
+  const builtin = k && BUILTIN.find(b => b.id === k.id);
+  const go = hash => { history.replaceState(null, "", hash); commit(); scrollTo(0, 0); };
+  const submit = e => {
+    e.preventDefault();
+    const title = name.value.trim().replace(/\s+/g, " ");
+    if (!title) { err.textContent = "Spilið þarf að heita eitthvað."; return name.focus(); }
+    if (kinds().some(x => x.id !== k?.id && nameKey(x.name) === nameKey(title))) { err.textContent = "Það er þegar til spil með þessu nafni."; return name.focus(); }
+    const r = rules.read();
+    if (!r) return;
+    const saved = { id: k?.id ?? newId(), name: title, ...r, notes: notes.value.trim() };
+    own = [...own.filter(x => x.id !== saved.id), saved];
+    go("#/nytt/" + saved.id);
+  };
+  return [
+    h("div", { class: "top" }, back(k ? "#/nytt/" + k.id : "#/nytt"), h("h1", {}, k ? "Breyta spili" : "Bæta við spili"),
+      k && !builtin && h("button", { type: "button", class: "danger", onclick: () => confirmBox(`Eyða ${k.name}?`, "Leikir sem þið hafið þegar spilað haldast í sögunni.", "Eyða", () => {
+        own = own.filter(x => x.id !== k.id); go("#/nytt"); }) }, "Eyða")),
+    h("form", { onsubmit: submit, oninput: () => (err.textContent = ""), novalidate: true, style: "display:contents" },
+      h("div", {}, h("label", { class: "lbl", for: "kname" }, "Nafn"), name),
+      rules.el,
+      h("div", {}, h("label", { class: "lbl", for: "notes" }, "Minnispunktar um reglur (má sleppa)"), notes),
+      builtin && own.some(x => x.id === k.id) && h("button", { type: "button", onclick: () => { own = own.filter(x => x.id !== k.id); go("#/nytt/" + k.id); } }, "Nota upphaflegar reglur"),
+      h("div", { class: "bottom still" }, err, h("button", { class: "main" }, "Vista"))),
+  ];
+}
+
 // ---- Nýtt spil ----
-function newGame() {
+/** k er tegundin, eða null fyrir spil með reglum í eitt skipti. */
+function newGame(k) {
   if (!draft) {
-    const last = [...games].sort((a, b) => b.startedAt - a.startedAt)[0];
-    draft = { players: last ? [...last.players] : [], names: knownNames(games), win: last?.win ?? "high", target: last?.target ?? "", typed: "" };
+    const byNew = [...games].sort((a, b) => b.startedAt - a.startedAt);
+    const last = byNew.find(g => k && g.kind === k.id) ?? byNew[0];
+    draft = { players: last ? [...last.players] : [], names: knownNames(games), typed: "" };
   }
   const d = draft;
   const err = h("p", { class: "err", role: "alert" });
   const chips = h("div", { class: "chips" });
   const order = h("p", { class: "muted" });
+  const splitText = h("p", {});
+  const once = k ? null : ruleFields({ win: "high", target: null, rounds: null }, err);
   const has = n => d.players.some(p => nameKey(p) === nameKey(n));
   const paint = () => {
     chips.replaceChildren(...d.names.map(n => h("button", { type: "button", "aria-pressed": String(has(n)), onclick: e => {
@@ -77,6 +167,7 @@ function newGame() {
       paint(); chips.children[i].focus();
     } }, n)));
     order.textContent = d.players.length ? "Röð: " + d.players.join(", ") : "Enginn valinn";
+    splitText.textContent = k?.split && d.players.length > 1 ? `${count(roundLimit(k, d.players.length), "umferð", "umferðir")} með ${d.players.length} leikmönnum.` : "";
   };
   const nameInput = h("input", { id: "name", autocomplete: "off", autocapitalize: "words", enterkeyhint: "done", maxlength: 30, value: d.typed, "aria-label": "Nafn leikmanns", placeholder: "Nafn leikmanns",
     oninput: () => (d.typed = nameInput.value),
@@ -90,16 +181,15 @@ function newGame() {
     nameInput.value = d.typed = ""; err.textContent = "";
     paint(); nameInput.focus();
   };
-  const radio = (value, text) => h("label", {}, h("input", { type: "radio", name: "win", value, checked: d.win === value, onchange: () => (d.win = value) }), text);
-  const target = h("input", { id: "target", inputmode: "numeric", autocomplete: "off", value: d.target, placeholder: "Enginn hámarksfjöldi", oninput: () => (d.target = target.value) });
   const start = e => {
     e.preventDefault();
     add(); // nafn sem gleymdist að staðfesta
-    const t = String(target.value).trim();
     if (d.players.length < 2) return void (err.textContent = "Veldu að minnsta kosti tvo leikmenn.");
-    if (t && !(parseScore(t) > 0)) { err.textContent = "Stigafjöldinn þarf að vera heil tala, stærri en 0."; return target.focus(); }
-    const g = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), players: d.players, win: d.win,
-      target: t ? parseScore(t) : null, rounds: [], startedAt: Date.now(), endedAt: null };
+    const r = k ?? once.read();
+    if (!r) return;
+    // Leikurinn geymir eigið afrit af reglunum, svo síðari breytingar á spilinu hafi ekki áhrif
+    const g = { id: newId(), kind: k?.id ?? null, name: k?.name ?? null, players: d.players, win: r.win,
+      target: r.target, maxRounds: roundLimit(r, d.players.length), rounds: [], startedAt: Date.now(), endedAt: null };
     games.push(g); draft = null;
     history.replaceState(null, "", "#/spil/" + g.id);
     commit();
@@ -107,12 +197,12 @@ function newGame() {
   };
   paint();
   return [
-    h("div", { class: "top" }, h("a", { class: "btn back", href: "#/", "aria-label": "Til baka" }, "‹"), h("h1", {}, "Nýtt spil")),
-    h("form", { onsubmit: start, novalidate: true, style: "display:contents" },
+    h("div", { class: "top" }, back("#/nytt"), h("h1", {}, k?.name ?? "Annað spil")),
+    k && h("div", { class: "panel" }, h("b", {}, kindRule(k)), splitText, k.notes && h("p", { class: "muted" }, k.notes),
+      h("a", { class: "btn", href: "#/tegund/" + k.id }, "Breyta reglum")),
+    h("form", { onsubmit: start, oninput: () => (err.textContent = ""), novalidate: true, style: "display:contents" },
       h("fieldset", {}, h("legend", {}, "Leikmenn"), chips, h("div", { class: "add" }, nameInput, h("button", { type: "button", onclick: add }, "Bæta við")), order),
-      h("fieldset", {}, h("legend", {}, "Hver vinnur?"), h("div", { class: "row seg" }, radio("high", "Hæsta skor"), radio("low", "Lægsta skor"))),
-      h("div", {}, h("label", { class: "lbl", for: "target" }, "Spilað að (má sleppa)"), target,
-        h("p", { class: "muted" }, "Appið lætur vita þegar einhver nær þessum stigum.")),
+      once?.el,
       h("div", { class: "bottom" }, err, h("button", { class: "main" }, "Byrja"))),
   ];
 }
@@ -125,23 +215,25 @@ function board(g) {
   const names = list(leaderNames(g));
   const winners = lead.length > 1 ? `Jafntefli: ${names}` : ended ? `${names} vann` : `Efst í stigum: ${names}`;
   return [
-    h("div", { class: "top" }, h("a", { class: "btn back", href: "#/", "aria-label": "Til baka" }, "‹"),
-      h("h1", {}, ended ? "Lokið spil" : "Spil í gangi"),
+    h("div", { class: "top" }, back("#/"),
+      h("h1", {}, gameName(g)),
       h("button", { type: "button", class: "danger", onclick: () => confirmBox("Eyða þessu spili?", "Stigin hverfa og ekki er hægt að ná í þau aftur.", "Eyða spili", () => {
         games = games.filter(x => x.id !== g.id); history.replaceState(null, "", "#/"); commit(); }) }, "Eyða")),
-    h("p", { class: "muted" }, `${date(g.startedAt)}. ${rule(g)}.`),
+    h("div", {}, h("b", {}, ended ? `Lokið, ${rounds(g)}` : roundsDone(g) ? `${rounds(g)} af ${g.maxRounds}` : `Umferð ${g.rounds.length + 1}` + (g.maxRounds != null ? ` af ${g.maxRounds}` : "")),
+      h("p", { class: "muted" }, `${date(g.startedAt)}. ${rule(g)}.`)),
     ended ? h("div", { class: "note" }, h("b", {}, winners))
-      : targetReached(g) && h("div", { class: "note" }, h("b", {}, `${g.target} stigum náð. ${winners}`), h("button", { type: "button", onclick: finish }, "Ljúka spili")),
+      : limitReached(g) && h("div", { class: "note" }, h("b", {}, `${targetReached(g) ? `${g.target} stigum náð` : "Síðustu umferð lokið"}. ${winners}`), h("button", { type: "button", onclick: finish }, "Ljúka spili")),
     h("div", { class: "sheet", tabindex: 0, role: "region", "aria-label": "Stigatafla" }, h("table", {},
       h("thead", {}, h("tr", {}, h("th", { scope: "col", "aria-label": "Umferð" }, "Nr."), g.players.map((p, i) => h("th", { scope: "col", class: cls(i) }, p, lead.includes(i) && " ★")))),
       h("tbody", {}, g.rounds.map((r, n) => h("tr", ended ? {} : { "data-edit": n, onclick: () => roundBox(g, n) },
         h("th", { scope: "row" }, ended ? n + 1 : h("button", { type: "button", "aria-label": `Breyta umferð ${n + 1}` }, n + 1)),
         r.map(v => h("td", {}, num(v)))))),
       h("tfoot", {}, h("tr", {}, h("th", { scope: "row" }, "Alls"), sum.map((v, i) => h("td", { class: cls(i) }, num(v))))))),
+    kindOf(g.kind)?.notes && h("details", { class: "panel" }, h("summary", {}, "Reglur"), h("p", {}, kindOf(g.kind).notes)),
     !ended && h("p", { class: "muted" }, g.rounds.length ? "Smelltu á umferð til að leiðrétta hana." : "Engin umferð skráð enn."),
     h("div", { class: "bottom row" }, ended
       ? h("button", { type: "button", onclick: () => { g.endedAt = null; commit(); } }, "Opna aftur til að breyta")
-      : [g.rounds.length > 0 && !targetReached(g) && h("button", { type: "button", style: "min-height:56px", onclick: () => confirmBox("Ljúka spilinu?", winners + ".", "Ljúka spili", finish) }, "Ljúka"),
+      : [g.rounds.length > 0 && !limitReached(g) && h("button", { type: "button", style: "min-height:56px", onclick: () => confirmBox("Ljúka spilinu?", winners + ".", "Ljúka spili", finish) }, "Ljúka"),
          h("button", { type: "button", class: "main", style: "flex:2", onclick: () => roundBox(g, null) }, "Ný umferð")]),
   ];
 }
@@ -192,11 +284,15 @@ function roundBox(g, n) {
 function render() {
   const [, page, id] = location.hash.split("/");
   const g = page === "spil" && games.find(x => x.id === id);
-  if (page !== "nytt") draft = null;
-  app.replaceChildren(...(page === "nytt" ? newGame() : g ? board(g) : home()).filter(Boolean));
+  const k = kindOf(id);
+  if (page !== "nytt" && page !== "tegund") draft = null;
+  const view = page === "nytt" ? (k || id === "annad" ? newGame(k) : kindList())
+    : page === "tegund" ? (k || id === "ny" ? editKind(k) : kindList())
+    : g ? board(g) : home();
+  app.replaceChildren(...view.filter(Boolean));
 }
 addEventListener("hashchange", () => { if (dlg.open) dlg.close(); render(); scrollTo(0, 0); });
 // Annar flipi breytti gögnunum
-addEventListener("storage", e => { if (e.key === KEY) { if (dlg.open) dlg.close(); games = load(localStorage); render(); } });
+addEventListener("storage", e => { if (e.key === KEY || e.key === KINDS_KEY) { if (dlg.open) dlg.close(); games = load(localStorage); own = loadKinds(localStorage); render(); } });
 render();
 navigator.serviceWorker?.register("sw.js").catch(() => {});

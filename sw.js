@@ -1,11 +1,15 @@
-// Lætur appið opnast án nets. Sækir nýjustu útgáfu ef net er til staðar, annars afritið.
+// Lætur appið opnast án nets. Hver útgáfa er sótt í heilu lagi og afgreidd úr einu afriti,
+// svo skrár úr ólíkum útgáfum blandist aldrei. HÆKKA ÞARF VERSION við hverja breytingu á appinu.
 // Forskeytið skiptir máli: önnur öpp á sama léni geta átt sín eigin afrit.
+const VERSION = "v2";
 const PREFIX = "stigatafla-";
-const CACHE = PREFIX + "v1";
-const SHELL = ["./", "style.css", "app.js", "logic.js", "store.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
+const CACHE = PREFIX + VERSION;
+const SHELL = ["./", "style.css", "app.js", "logic.js", "store.js", "kinds.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE)
+    .then(c => c.addAll(SHELL.map(u => new Request(u, { cache: "reload" }))))
+    .then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys()
@@ -15,15 +19,7 @@ self.addEventListener("activate", e => {
 self.addEventListener("fetch", e => {
   const req = e.request;
   if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
-  const key = req.mode === "navigate" ? "./" : req;
-  e.respondWith((async () => {
-    const cache = await caches.open(CACHE);
-    const net = fetch(req).then(async res => { if (res.ok) await cache.put(key, res.clone()); return res; });
-    net.catch(() => {});
-    const hit = await cache.match(key);
-    if (!hit) return net;
-    // Lélegt samband má ekki tefja opnun
-    const slow = new Promise(r => setTimeout(r, 2500, hit));
-    return Promise.race([net.catch(() => hit), slow]);
-  })());
+  e.respondWith(caches.open(CACHE)
+    .then(c => c.match(req.mode === "navigate" ? "./" : req))
+    .then(hit => hit || fetch(req)));
 });
